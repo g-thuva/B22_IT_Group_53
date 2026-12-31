@@ -56,3 +56,48 @@ Feature: Admin User Management API
     And every user in the response should have the status "INACTIVE"
     And the returned users should include "sunil_03"
     But the returned users should not include "nimal_01, kamala_02"
+
+  Scenario Outline: Verify the user list rejects an invalid <parameter> value
+    Given the admin is authenticated through the API
+    When the admin sends a GET request to "/api/admin/users" with the query parameters:
+      | <parameter> | <value> |
+    Then the response status code should be 400
+    And the response message should be "<message>"
+    And the response should not contain a data field
+
+    @UM-API-06
+    Examples: page size above the maximum of 100
+      | parameter | value | message                        |
+      | size      | 101   | Size must be between 1 and 100 |
+
+    @UM-API-07
+    Examples: sorting by a field that is not allowed
+      | parameter | value | message                                                 |
+      | sortBy    | email | Invalid sortBy value. Allowed: registeredDate, username |
+
+  @UM-API-08
+  Scenario: Verify the admin can deactivate an Active client
+    Given the admin is authenticated through the API
+    When the admin deactivates the client "nimal_01"
+    Then the response status code should be 200
+    And the response message should be "User deactivated successfully."
+    And the response should show the client "nimal_01" with the status "INACTIVE"
+    And the client "nimal_01" should now have the status "INACTIVE" in the user list
+
+  @UM-API-09
+  Scenario: Verify the admin cannot deactivate a client who is already Inactive
+    Given the admin is authenticated through the API
+    When the admin deactivates the client "sunil_03"
+    Then the response status code should be 409
+    And the response message should be "User is already inactive"
+    And the response should not contain a data field
+    And the client "sunil_03" should now have the status "INACTIVE" in the user list
+
+  @UM-API-10
+  Scenario: Verify the admin can activate an Inactive client
+    Given the admin is authenticated through the API
+    When the admin activates the client "sunil_03"
+    Then the response status code should be 200
+    And the response message should be "User activated successfully."
+    And the response should show the client "sunil_03" with the status "ACTIVE"
+    And the client "sunil_03" should now have the status "ACTIVE" in the user list

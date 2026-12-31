@@ -5,6 +5,7 @@ import com.group53.qa.context.TestContext;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
 import io.restassured.response.Response;
 import org.testng.Assert;
 
@@ -62,6 +63,39 @@ public class UserManagementApiSteps {
                 }
             }
         }
+    }
+
+    // ---------- actions ----------
+
+    /** Uses the id the Background stored for this client. */
+    @When("the admin deactivates the client {string}")
+    public void theAdminDeactivatesTheClient(String username) {
+        context.setLastResponse(users.deactivate(idOf(username)));
+    }
+
+    @When("the admin activates the client {string}")
+    public void theAdminActivatesTheClient(String username) {
+        context.setLastResponse(users.activate(idOf(username)));
+    }
+
+    // ---------- checks on a single returned user ----------
+
+    @Then("the response should show the client {string} with the status {string}")
+    public void theResponseShouldShowTheClient(String username, String status) {
+        Response response = context.getLastResponse();
+        Assert.assertEquals(response.jsonPath().getString("data.username"), username,
+                "Unexpected user in the response");
+        Assert.assertEquals(response.jsonPath().getString("data.status"), status,
+                "Unexpected status in the response");
+        Assert.assertEquals(response.jsonPath().getString("data.role"), "CLIENT",
+                "Unexpected role in the response");
+    }
+
+    /** Reads the status again from the user list, so the change is proven to be saved. */
+    @Then("the client {string} should now have the status {string} in the user list")
+    public void theClientShouldNowHaveTheStatus(String username, String status) {
+        Assert.assertEquals(users.statusOf(username), status,
+                "The status of '" + username + "' in the user list is not what was expected");
     }
 
     // ---------- checks on the returned page ----------
@@ -133,6 +167,13 @@ public class UserManagementApiSteps {
     }
 
     // ---------- helpers ----------
+
+    private long idOf(String username) {
+        if (!context.has("userId:" + username)) {
+            throw new IllegalStateException("'" + username + "' is not in the Background table of this feature.");
+        }
+        return context.<Long>get("userId:" + username);
+    }
 
     /** One field of every user in the last response, e.g. "username". */
     private List<String> returned(String field) {
