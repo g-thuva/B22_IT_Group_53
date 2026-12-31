@@ -1,0 +1,146 @@
+package com.group53.qa.steps.usermanagement;
+
+import com.group53.qa.api.UsersApi;
+import com.group53.qa.context.TestContext;
+import io.cucumber.datatable.DataTable;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.restassured.response.Response;
+import org.testng.Assert;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Step definitions for the Admin User Management API (UM-API-xx).
+ * All data (usernames, emails, statuses) comes from the feature file.
+ */
+public class UserManagementApiSteps {
+
+    private final TestContext context;
+    private final UsersApi users;
+
+    public UserManagementApiSteps(TestContext context) {
+        this.context = context;
+        this.users = new UsersApi(context.api());
+    }
+
+    // ---------- test data ----------
+
+    /**
+     * Makes sure each client in the table exists and has the given status.
+     * Registers the client if it is missing (409 = already registered is fine),
+     * then activates or deactivates it through the Admin API if needed.
+     * The database is shared, so tests set up what they need instead of
+     * assuming what an earlier test left behind.
+     */
+    @Given("the following client accounts exist with password {string}:")
+    public void theFollowingClientAccountsExist(String password, DataTable table) {
+        for (Map<String, String> row : table.asMaps()) {
+            String username = row.get("username");
+            Response registered = users.register(row.get("fullName"), row.get("email"), username, password);
+            int status = registered.getStatusCode();
+            if (status != 201 && status != 409) {
+                throw new IllegalStateException("Could not register '" + username + "': HTTP "
+                        + status + " " + registered.asString());
+            }
+
+            Long id = users.findId(username);
+            if (id == null) {
+                throw new IllegalStateException("Client '" + username + "' was not found after registering. "
+                        + "Is its email already used by another account? " + registered.asString());
+            }
+            context.put("userId:" + username, id);
+
+            String wanted = row.get("status");
+            if (!wanted.equals(users.statusOf(username))) {
+                Response changed = "ACTIVE".equals(wanted) ? users.activate(id) : users.deactivate(id);
+                if (changed.getStatusCode() != 200) {
+                    throw new IllegalStateException("Could not set '" + username + "' to " + wanted
+                            + ": HTTP " + changed.getStatusCode() + " " + changed.asString());
+                }
+            }
+        }
+    }
+
+    // ---------- checks on the returned page ----------
+
+    @Then("every user in the response should have the role {string}")
+    public void everyUserShouldHaveTheRole(String role) {
+        List<String> roles = returned("role");
+        Assert.assertFalse(roles.isEmpty(), "The response contains no users");
+        for (String actual : roles) {
+            Assert.assertEquals(actual, role, "A user with another role was returned: " + returned("username"));
+        }
+    }
+
+    @Then("every user in the response should have the status {string}")
+    public void everyUserShouldHaveTheStatus(String status) {
+        List<String> statuses = returned("status");
+        Assert.assertFalse(statuses.isEmpty(), "The response contains no users");
+        for (String actual : statuses) {
+            Assert.assertEquals(actual, status, "A user with another status was returned: " + returned("username"));
+        }
+    }
+
+    @Then("the returned users should include {string}")
+    public void theReturnedUsersShouldInclude(String usernames) {
+        List<String> actual = returned("username");
+        for (String username : split(usernames)) {
+            Assert.assertTrue(actual.contains(username), "'" + username + "' is missing from " + actual);
+        }
+    }
+
+    @Then("the returned users should not include {string}")
+    public void theReturnedUsersShouldNotInclude(String usernames) {
+        List<String> actual = returned("username");
+        for (String username : split(usernames)) {
+            Assert.assertFalse(actual.contains(username), "'" + username + "' should not be in " + actual);
+        }
+    }
+
+    @Then("the returned users should be exactly {string}")
+    public void theReturnedUsersShouldBeExactly(String usernames) {
+        Assert.assertEquals(returned("username"), split(usernames), "Unexpected users returned");
+        Assert.assertEquals(context.getLastResponse().jsonPath().getInt("data.totalElements"),
+                split(usernames).size(), "Unexpected totalElements");
+    }
+
+    @Then("the returned user {string} should have the email {string}")
+    public void theReturnedUserShouldHaveTheEmail(String username, String email) {
+        String actual = context.getLastResponse().jsonPath()
+                .getString("data.content.find { it.username == '" + username + "' }.email");
+        Assert.assertEquals(actual, email, "Unexpected email for '" + username + "'");
+    }
+
+    // ---------- checks on the whole list (all pages) ----------
+
+    @Then("the user list across all pages should include {string}")
+    public void theFullListShouldInclude(String usernames) {
+        List<String> all = users.allUsernames();
+        for (String username : split(usernames)) {
+            Assert.assertTrue(all.contains(username), "'" + username + "' is missing from the user list " + all);
+        }
+    }
+
+    @Then("the user list across all pages should not include {string}")
+    public void theFullListShouldNotInclude(String usernames) {
+        List<String> all = users.allUsernames();
+        for (String username : split(usernames)) {
+            Assert.assertFalse(all.contains(username), "'" + username + "' should not be in the user list " + all);
+        }
+    }
+
+    // ---------- helpers ----------
+
+    /** One field of every user in the last response, e.g. "username". */
+    private List<String> returned(String field) {
+        return context.getLastResponse().jsonPath().getList("data.content." + field, String.class);
+    }
+
+    /** "nimal_01, kamala_02" -> [nimal_01, kamala_02] */
+    private static List<String> split(String commaSeparated) {
+        return Arrays.stream(commaSeparated.split(",")).map(String::trim).toList();
+    }
+}
