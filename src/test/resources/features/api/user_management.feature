@@ -84,14 +84,23 @@ Feature: Admin User Management API
     And the response should show the client "nimal_01" with the status "INACTIVE"
     And the client "nimal_01" should now have the status "INACTIVE" in the user list
 
-  @UM-API-09
-  Scenario: Verify the admin cannot deactivate a client who is already Inactive
+  Scenario Outline: Verify the admin cannot give a client the status it already has
     Given the admin is authenticated through the API
-    When the admin deactivates the client "sunil_03"
+    When the admin <action> the client "<username>"
     Then the response status code should be 409
-    And the response message should be "User is already inactive"
+    And the response message should be "<message>"
     And the response should not contain a data field
-    And the client "sunil_03" should now have the status "INACTIVE" in the user list
+    And the client "<username>" should now have the status "<status>" in the user list
+
+    @UM-API-09
+    Examples: deactivating a client who is already Inactive
+      | action      | username | message                  | status   |
+      | deactivates | sunil_03 | User is already inactive | INACTIVE |
+
+    @UM-API-11
+    Examples: activating a client who is already Active
+      | action    | username  | message                | status |
+      | activates | kamala_02 | User is already active | ACTIVE |
 
   @UM-API-10
   Scenario: Verify the admin can activate an Inactive client
@@ -101,3 +110,22 @@ Feature: Admin User Management API
     And the response message should be "User activated successfully."
     And the response should show the client "sunil_03" with the status "ACTIVE"
     And the client "sunil_03" should now have the status "ACTIVE" in the user list
+
+  @UM-API-12
+  Scenario: Verify the admin account cannot be deactivated through User Management
+    Given the admin is authenticated through the API
+    When the admin tries to deactivate its own admin account
+    Then the response status code should be 404
+    And the response message should be "User not found"
+    And the response should not contain a data field
+    And the admin account should still be active and able to use the Admin API
+
+  # Expected to fail until bug G53-B-14 is fixed: a newly registered client
+  # cannot log in (404 "User not found"), so kamala_02 never gets a token.
+  @UM-API-13 @bug @G53-B-14
+  Scenario: Verify a deactivated client's existing token is rejected
+    Given the client "kamala_02" with password "Pass@1234" has logged in and can open "/api/client/me"
+    When the admin deactivates the client "kamala_02"
+    And the client sends a GET request to "/api/client/me"
+    Then the response status code should be 401
+    And the response message should be "Your account is inactive. Please contact support."
