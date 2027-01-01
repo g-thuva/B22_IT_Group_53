@@ -7,8 +7,16 @@ Assertions use **TestNG** (`org.testng.Assert`).
 ## Running the app (do this first)
 
 The tests do not contain the app. They talk to it on `http://localhost:8080`,
-so the app has to be running before any test starts. The jar is in this repo
-at `app/qa-training-app.jar` (the version from Task 3).
+so the app has to be running before any test starts. The `app` folder holds the
+two files from the Task 3 zip, set up as the QA Training App Deployment Guide
+(v1.2) says:
+
+- `app/qa-training-app.jar`: the app (the Task 3 version).
+- `app/application.yml`: the settings file provided with it. It must stay in
+  the same folder as the jar. **Only one value is changed**: the database port,
+  from 3306 to 3307, because MySQL runs in Docker on 3307. The Task 1
+  instructions allow changing only the port and database settings, so nothing
+  else (token secret, default accounts) has been changed. Don't change it.
 
 You need, once per PC:
 
@@ -42,7 +50,8 @@ cd app
 java -jar qa-training-app.jar
 ```
 
-Wait for `Started QaTrainingApplication`, then check that
+Always start it from inside the `app` folder, so that it reads
+`application.yml`. Wait for `Started QaTrainingApplication`, then check that
 `http://localhost:8080/api/health` shows `UP`. The first start creates the
 tables and the default accounts (admin / Admin@123, user / User@123).
 
@@ -59,6 +68,7 @@ should end with `2 Scenarios (2 passed)`. See the table below for other runs.
 | Message | Fix |
 |---|---|
 | `Unable to access jarfile` | You are not in the `app` folder: `cd app` first. |
+| `Communications link failure` mentioning port **3306** | The app was started outside the `app` folder and did not read `application.yml`: `cd app` and start it again. |
 | `Communications link failure` when the app starts | MySQL is not running or still starting: `docker start qa-mysql`, wait, try again. |
 | `release version 17 not supported` | Maven is using a JDK older than 17: point `JAVA_HOME` to JDK 17 or 21. |
 | Tests fail with `Connection refused` | The app in window 1 is not running. |
