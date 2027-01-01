@@ -1,6 +1,7 @@
 package com.group53.qa.steps.common;
 
 import com.group53.qa.context.TestContext;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -33,6 +34,27 @@ public class CommonApiSteps {
     @When("a guest sends a GET request to {string}")
     public void aGuestSendsAGetRequest(String path) {
         context.setLastResponse(context.api().guest().get(path));
+    }
+
+    @When("the admin sends a GET request to {string}")
+    public void theAdminSendsAGetRequest(String path) {
+        context.setLastResponse(context.api().asAdmin().get(path));
+    }
+
+    /**
+     * Same request with query parameters from a two-column table, e.g.
+     *   | search | KAMALA02@TEST |
+     */
+    @When("the admin sends a GET request to {string} with the query parameters:")
+    public void theAdminSendsAGetRequestWithQueryParameters(String path, DataTable parameters) {
+        context.setLastResponse(context.api().asAdmin().queryParams(parameters.asMap()).get(path));
+    }
+
+    /** Uses the token from "the client ... is authenticated through the API". */
+    @When("the client sends a GET request to {string}")
+    public void theClientSendsAGetRequest(String path) {
+        String token = context.get("clientToken");
+        context.setLastResponse(context.api().withToken(token).get(path));
     }
 
     @Then("the response status code should be {int}")

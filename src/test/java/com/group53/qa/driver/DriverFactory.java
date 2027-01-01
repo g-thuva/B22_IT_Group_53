@@ -18,6 +18,19 @@ import java.time.Duration;
  */
 public final class DriverFactory {
 
+    /**
+     * Keeps the browser working normally when its window is hidden behind
+     * another window, and turns off fade animations (the pages use Bootstrap,
+     * which skips animations when the browser asks for reduced motion).
+     * Without this, a dialog can stay "invisible" to Selenium mid-fade.
+     */
+    private static final String[] CHROMIUM_STABILITY_ARGS = {
+            "--force-prefers-reduced-motion",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-background-timer-throttling"
+    };
+
     private DriverFactory() {
     }
 
@@ -29,6 +42,7 @@ public final class DriverFactory {
             case "chrome" -> {
                 ChromeOptions options = new ChromeOptions();
                 options.addArguments("--window-size=1366,900");
+                options.addArguments(CHROMIUM_STABILITY_ARGS);
                 if (headless) {
                     options.addArguments("--headless=new");
                 }
@@ -37,6 +51,7 @@ public final class DriverFactory {
             case "firefox" -> {
                 FirefoxOptions options = new FirefoxOptions();
                 options.addArguments("--width=1366", "--height=900");
+                options.addPreference("ui.prefersReducedMotion", 1);
                 if (headless) {
                     options.addArguments("-headless");
                 }
@@ -45,6 +60,7 @@ public final class DriverFactory {
             case "edge" -> {
                 EdgeOptions options = new EdgeOptions();
                 options.addArguments("--window-size=1366,900");
+                options.addArguments(CHROMIUM_STABILITY_ARGS);
                 if (headless) {
                     options.addArguments("--headless=new");
                 }
