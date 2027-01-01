@@ -7,8 +7,16 @@ Assertions use **TestNG** (`org.testng.Assert`).
 ## Running the app (do this first)
 
 The tests do not contain the app. They talk to it on `http://localhost:8080`,
-so the app has to be running before any test starts. The jar is in this repo
-at `app/qa-training-app.jar` (the version from Task 3).
+so the app has to be running before any test starts. The `app` folder holds the
+two files from the Task 3 zip, set up as the QA Training App Deployment Guide
+(v1.2) says:
+
+- `app/qa-training-app.jar`: the app (the Task 3 version).
+- `app/application.yml`: the settings file provided with it. It must stay in
+  the same folder as the jar. **Only one value is changed**: the database port,
+  from 3306 to 3307, because MySQL runs in Docker on 3307. The Task 1
+  instructions allow changing only the port and database settings, so nothing
+  else (token secret, default accounts) has been changed. Don't change it.
 
 You need, once per PC:
 
@@ -42,7 +50,8 @@ cd app
 java -jar qa-training-app.jar
 ```
 
-Wait for `Started QaTrainingApplication`, then check that
+Always start it from inside the `app` folder, so that it reads
+`application.yml`. Wait for `Started QaTrainingApplication`, then check that
 `http://localhost:8080/api/health` shows `UP`. The first start creates the
 tables and the default accounts (admin / Admin@123, user / User@123).
 
@@ -59,6 +68,7 @@ should end with `2 Scenarios (2 passed)`. See the table below for other runs.
 | Message | Fix |
 |---|---|
 | `Unable to access jarfile` | You are not in the `app` folder: `cd app` first. |
+| `Communications link failure` mentioning port **3306** | The app was started outside the `app` folder and did not read `application.yml`: `cd app` and start it again. |
 | `Communications link failure` when the app starts | MySQL is not running or still starting: `docker start qa-mysql`, wait, try again. |
 | `release version 17 not supported` | Maven is using a JDK older than 17: point `JAVA_HOME` to JDK 17 or 21. |
 | Tests fail with `Connection refused` | The app in window 1 is not running. |
@@ -80,6 +90,57 @@ should end with `2 Scenarios (2 passed)`. See the table below for other runs.
 The report is written to `target/cucumber-report.html`. A failed UI scenario
 has a screenshot attached. A failing scenario is expected when it hits a
 reported bug: its test case's Defect ID names the bug.
+
+## Running in Jenkins (CI/CD)
+
+`Jenkinsfile` in the repo root is the pipeline. It checks out the code, checks
+that the app is up, runs `mvnw test` and publishes the results. Jenkins does
+**not** start the app: MySQL and the app must be running on the same PC first
+(see "Running the app" above). GitHub is only the version control; Jenkins
+pulls from it.
+
+### 1. Install and start Jenkins (once, on the demo laptop)
+
+1. Download the **Generic Java package (.war)** of Jenkins LTS from
+   https://www.jenkins.io/download/ and put `jenkins.war` in a folder such as
+   `C:\jenkins`.
+2. Start it on port **9090** (8080 is taken by the app):
+
+   ```
+   java -jar C:\jenkins\jenkins.war --httpPort=9090
+   ```
+
+   Run it like this, from your own Command Prompt, not as a Windows service:
+   a service runs as another Windows user and cannot open Chrome for the UI
+   tests. Leave this window open while Jenkins is in use.
+3. Open http://localhost:9090, paste the password printed in that window
+   (also in `%USERPROFILE%\.jenkins\secrets\initialAdminPassword`), choose
+   **Install suggested plugins** and create an admin user.
+
+### 2. Create the job (once)
+
+1. **New Item** → name `B22_IT_Group_53` → **Pipeline** → OK.
+2. Under **Pipeline**: Definition **Pipeline script from SCM**, SCM **Git**,
+   Repository URL `https://github.com/g-thuva/B22_IT_Group_53.git`,
+   Branch `*/main`, Script Path `Jenkinsfile` → Save.
+3. Click **Build Now** once. The first build uses the default settings and
+   makes Jenkins read the parameters from the Jenkinsfile.
+
+### 3. Run it
+
+- **Build with Parameters** → pick the browser (chrome / firefox / edge),
+  optionally a tag such as `@225007N`, then **Build**.
+- After that Jenkins also checks GitHub every 5 minutes and builds by itself
+  when something new is merged into `main`.
+- Results: the build page shows the passed / failed counts (**Test Result**),
+  and `cucumber-report.html` is under **Build Artifacts**. Download it and open
+  it in a browser (Jenkins blocks its scripts when viewed inside Jenkins).
+
+| Build colour | Meaning |
+|---|---|
+| Green (SUCCESS) | Every scenario passed |
+| Yellow (UNSTABLE) | The suite ran, some scenarios failed: expected while the reported bugs (`@bug`) are open |
+| Red (FAILURE) | Something is broken: the app is not running, the code does not compile, ... |
 
 ## Project layout
 
