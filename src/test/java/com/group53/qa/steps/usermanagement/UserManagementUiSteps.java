@@ -1,5 +1,6 @@
 package com.group53.qa.steps.usermanagement;
 
+import com.group53.qa.api.UsersApi;
 import com.group53.qa.context.TestContext;
 import com.group53.qa.pages.admin.UsersPage;
 import com.group53.qa.pages.common.ConfirmDialog;
@@ -156,6 +157,103 @@ public class UserManagementUiSteps {
     public void noConfirmationDialogShouldBeShown() {
         Assert.assertFalse(dialog().opensWithin(Duration.ofSeconds(2)),
                 "A confirmation dialog was shown, but none was expected");
+    }
+
+    // ---------- search, filter, sort ----------
+
+    @When("the admin searches the user table for {string}")
+    public void theAdminSearchesTheUserTableFor(String text) {
+        usersPage().searchFor(text);
+    }
+
+    @Then("the user table should list exactly {string}")
+    public void theUserTableShouldListExactly(String usernames) {
+        Assert.assertEquals(usersPage().usernamesOnThisPage(), split(usernames), "Unexpected users in the table");
+    }
+
+    @Then("the user table should show no rows and the message {string}")
+    public void theUserTableShouldShowNoRowsAndTheMessage(String message) {
+        UsersPage page = usersPage();
+        Assert.assertEquals(page.emptyMessage(), message, "Unexpected message in the empty table");
+        Assert.assertEquals(page.rowCount(), 0, "The table should not show any client rows");
+    }
+
+    @Then("the status filter should be set to {string}")
+    public void theStatusFilterShouldBeSetTo(String option) {
+        Assert.assertEquals(usersPage().selectedStatusFilter(), option, "Unexpected status filter");
+    }
+
+    @When("the admin filters the user table by the status {string}")
+    public void theAdminFiltersTheUserTableByTheStatus(String option) {
+        usersPage().filterByStatus(option);
+    }
+
+    @Then("every client in the user table should have the status {string}")
+    public void everyClientInTheUserTableShouldHaveTheStatus(String status) {
+        List<String> statuses = usersPage().statusesOnAllPages();
+        Assert.assertFalse(statuses.isEmpty(), "The table shows no clients");
+        for (String actual : statuses) {
+            Assert.assertEquals(actual, status, "A client with another status is listed");
+        }
+    }
+
+    @When("the admin sorts the user table by {string}")
+    public void theAdminSortsTheUserTableBy(String column) {
+        usersPage().sortBy(column);
+    }
+
+    /** order is "A to Z" or "Z to A". Checks the column marker and the rows on every page. */
+    @Then("the user table should be sorted by Username from {string}")
+    public void theUserTableShouldBeSortedByUsername(String order) {
+        boolean ascending = "A to Z".equals(order);
+        UsersPage page = usersPage();
+        Assert.assertEquals(page.sortOrderOf("Username"), ascending ? "ascending" : "descending",
+                "The Username column is not marked as sorted " + order);
+        List<String> shown = page.usernamesOnAllPages();
+        List<String> sorted = new ArrayList<>(shown);
+        sorted.sort(ascending ? String.CASE_INSENSITIVE_ORDER : String.CASE_INSENSITIVE_ORDER.reversed());
+        Assert.assertEquals(shown, sorted, "The usernames are not sorted " + order);
+        context.put("shownUsernames", shown);
+    }
+
+    @Then("the clients {string} should appear in that order")
+    public void theClientsShouldAppearInThatOrder(String usernames) {
+        List<String> expected = split(usernames);
+        List<String> shown = context.get("shownUsernames");
+        List<String> relevant = shown.stream().filter(expected::contains).toList();
+        Assert.assertEquals(relevant, expected, "The clients are not listed in the expected order");
+    }
+
+    // ---------- pagination ----------
+
+    @When("the admin goes to page {int} of the user table")
+    public void theAdminGoesToPage(int page) {
+        usersPage().goToPage(page);
+    }
+
+    /**
+     * e.g. users 11 to 20: expects min(20, total) - 10 rows and the summary
+     * "Showing 11–12 of 12 users" when there are 12 clients in total.
+     */
+    @Then("the user table should show users {int} to {int} of all clients")
+    public void theUserTableShouldShowUsers(int first, int last) {
+        int total = new UsersApi(context.api()).list(Map.of("size", 1)).jsonPath().getInt("data.totalElements");
+        int lastShown = Math.min(last, total);
+        UsersPage page = usersPage();
+        Assert.assertEquals(page.rowCount(), lastShown - first + 1, "Unexpected number of rows on this page");
+        // The page puts an en dash (U+2013) between the numbers, e.g. Showing 1-10 of 12 users
+        Assert.assertEquals(page.listSummary(), "Showing " + first + "\u2013" + lastShown + " of " + total + " users",
+                "Unexpected list summary");
+        context.put("usersOnPage" + (first / 10 + 1), page.usernamesOnThisPage());
+    }
+
+    @Then("no client should appear on both page {int} and page {int}")
+    public void noClientShouldAppearOnBothPages(int a, int b) {
+        List<String> pageA = context.get("usersOnPage" + a);
+        List<String> pageB = context.get("usersOnPage" + b);
+        for (String username : pageB) {
+            Assert.assertFalse(pageA.contains(username), "'" + username + "' is on both pages");
+        }
     }
 
     // ---------- helpers ----------

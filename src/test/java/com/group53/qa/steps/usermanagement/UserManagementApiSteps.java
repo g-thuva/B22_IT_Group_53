@@ -66,6 +66,26 @@ public class UserManagementApiSteps {
         }
     }
 
+    /**
+     * Pagination needs more than one page (10 clients per page). Registers
+     * extra clients named prefix_01, prefix_02 ... until the total is reached.
+     * Clients that already exist are counted, so nothing is added twice.
+     */
+    @Given("at least {int} client accounts exist, adding clients named {string} with password {string} if needed")
+    public void atLeastClientAccountsExist(int wanted, String prefix, String password) {
+        int number = 1;
+        while (totalClients() < wanted) {
+            String username = String.format("%s_%02d", prefix, number++);
+            Response registered = users.register("Pager Client", username + "@test.com", username, password);
+            if (registered.getStatusCode() != 201 && registered.getStatusCode() != 409) {
+                throw new IllegalStateException("Could not register '" + username + "': " + registered.asString());
+            }
+            if (number > 99) {
+                throw new IllegalStateException("Could not reach " + wanted + " client accounts");
+            }
+        }
+    }
+
     // ---------- actions ----------
 
     /** Uses the id the Background stored for this client. */
@@ -204,6 +224,10 @@ public class UserManagementApiSteps {
     }
 
     // ---------- helpers ----------
+
+    private int totalClients() {
+        return users.list(Map.of("size", 1)).jsonPath().getInt("data.totalElements");
+    }
 
     /** The default admin from config.properties. */
     private Response adminLogin() {

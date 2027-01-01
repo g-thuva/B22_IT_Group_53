@@ -56,3 +56,46 @@ Feature: Admin App - User Management page
     Then no confirmation dialog should be shown
     And the page alert should show "User activated successfully."
     And the client "sunil_03" should show a green "Active" badge with the action "Deactivate"
+
+  @UM-UI-06
+  Scenario: Verify the admin can search users by a partial username without matching case
+    When the admin searches the user table for "NIMAL"
+    Then the user table should list exactly "nimal_01"
+
+  @UM-UI-07
+  Scenario: Verify a search with no matching user shows "No users found"
+    When the admin searches the user table for "zzqq99"
+    Then the user table should show no rows and the message "No users found"
+
+  @UM-UI-08
+  Scenario: Verify the admin can filter the user list by status
+    Then the status filter should be set to "All"
+    And the user table across all pages should include "nimal_01, kamala_02, sunil_03, user"
+    When the admin filters the user table by the status "Inactive"
+    Then every client in the user table should have the status "Inactive"
+    And the user table across all pages should include "sunil_03"
+    When the admin filters the user table by the status "Active"
+    Then every client in the user table should have the status "Active"
+    And the user table across all pages should include "nimal_01, kamala_02, user"
+    But the user table across all pages should not include "sunil_03"
+
+  @UM-UI-09
+  Scenario: Verify the admin can sort users by Username in both directions
+    When the admin sorts the user table by "Username"
+    Then the user table should be sorted by Username from "A to Z"
+    And the clients "kamala_02, nimal_01, sunil_03, user" should appear in that order
+    When the admin sorts the user table by "Username"
+    Then the user table should be sorted by Username from "Z to A"
+    And the clients "user, sunil_03, nimal_01, kamala_02" should appear in that order
+
+  # Pagination needs a second page, so clients are added until there are at
+  # least 12 (the number in the test case). On a fresh database that gives
+  # exactly 12: page 1 shows 1-10 and page 2 shows 11-12.
+  @UM-UI-10
+  Scenario: Verify the user list shows 10 users per page
+    Given at least 12 client accounts exist, adding clients named "pager" with password "Pass@1234" if needed
+    And the admin opens the Users page
+    Then the user table should show users 1 to 10 of all clients
+    When the admin goes to page 2 of the user table
+    Then the user table should show users 11 to 20 of all clients
+    And no client should appear on both page 1 and page 2

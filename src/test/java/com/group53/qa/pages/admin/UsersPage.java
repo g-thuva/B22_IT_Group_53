@@ -7,6 +7,7 @@ import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.Select;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,10 +28,17 @@ public class UsersPage extends BasePage {
     private static final By USERNAME_CELL = By.cssSelector("td.user-username");
     private static final By REGISTERED_CELL = By.cssSelector("td.user-registered");
     private static final By STATUS_BADGE = By.cssSelector("td.user-status span.badge");
+    private static final By STATUS_BADGE_ANY_ROW = By.cssSelector("#users-body td.user-status span.badge");
     private static final By ACTION_BUTTON = By.cssSelector("td.text-end button");
     private static final By NEXT_PAGE = By.cssSelector("[data-testid='pagination'] button[aria-label='Next page']");
     private static final By FIRST_PAGE = By.cssSelector("[data-testid='pagination'] button[aria-label='Page 1']");
     private static final By REGISTERED_HEADER = By.cssSelector("th[data-sort='registeredDate']");
+    private static final By ANY_BODY_ROW = By.cssSelector("#users-body tr");
+    private static final By EMPTY_MESSAGE = testId("users-empty");
+    private static final By SEARCH_INPUT = testId("user-search");
+    private static final By SEARCH_BUTTON = testId("user-search-button");
+    private static final By STATUS_FILTER = testId("user-status-filter");
+    private static final By LIST_SUMMARY = testId("list-summary");
 
     /** Bootstrap badge colours used by the app: text-bg-success and text-bg-secondary. */
     private static final Map<String, String> COLOURS = Map.of(
@@ -82,15 +90,61 @@ public class UsersPage extends BasePage {
 
     /** Usernames on every page: clicks Next until the last page, then goes back to page 1. */
     public List<String> usernamesOnAllPages() {
-        List<String> all = new ArrayList<>(usernamesOnThisPage());
-        while (nextPageAvailable()) {
-            goToNextPage();
-            all.addAll(usernamesOnThisPage());
-        }
-        if (isDisplayed(FIRST_PAGE)) {
-            changePage(FIRST_PAGE);
-        }
-        return all;
+        return acrossAllPages(this::usernamesOnThisPage);
+    }
+
+    /** Status badges on every page, in the same way. */
+    public List<String> statusesOnAllPages() {
+        return acrossAllPages(() -> cellTexts(STATUS_BADGE_ANY_ROW));
+    }
+
+    public int rowCount() {
+        return driver.findElements(ROWS).size();
+    }
+
+    public String listSummary() {
+        return text(LIST_SUMMARY);
+    }
+
+    /** The message shown in place of the rows, e.g. "No users found". */
+    public String emptyMessage() {
+        return text(EMPTY_MESSAGE);
+    }
+
+    // ---------- search, filter, sort, pages ----------
+
+    public void searchFor(String text) {
+        refreshAfter(() -> {
+            type(SEARCH_INPUT, text);
+            click(SEARCH_BUTTON);
+        });
+    }
+
+    /** option is the visible text: "All", "Active" or "Inactive". */
+    public void filterByStatus(String option) {
+        refreshAfter(() -> new Select(visible(STATUS_FILTER)).selectByVisibleText(option));
+    }
+
+    public String selectedStatusFilter() {
+        return new Select(visible(STATUS_FILTER)).getFirstSelectedOption().getText().trim();
+    }
+
+    /** Clicks a sortable column header, e.g. "Username". Each click switches the direction. */
+    public void sortBy(String column) {
+        By header = By.xpath("//table[@data-testid='users-table']//th[@data-sort][.//span[normalize-space()='"
+                + column + "']]//button");
+        refreshAfter(() -> click(header));
+    }
+
+    /** aria-sort of a sortable column: "ascending", "descending" or "none". */
+    public String sortOrderOf(String column) {
+        By header = By.xpath("//table[@data-testid='users-table']//th[@data-sort][.//span[normalize-space()='"
+                + column + "']]");
+        return visible(header).getDomAttribute("aria-sort");
+    }
+
+    public void goToPage(int page) {
+        changePage(By.cssSelector("[data-testid='pagination'] button[aria-label='Page " + page + "']"));
     }
 
     // ---------- one client's row ----------
@@ -163,6 +217,29 @@ public class UsersPage extends BasePage {
         }
     }
 
+    private <T> List<T> acrossAllPages(java.util.function.Supplier<List<T>> read) {
+        List<T> all = new ArrayList<>(read.get());
+        while (nextPageAvailable()) {
+            goToNextPage();
+            all.addAll(read.get());
+        }
+        if (isDisplayed(FIRST_PAGE)) {
+            changePage(FIRST_PAGE);
+        }
+        return all;
+    }
+
+    /**
+     * Runs an action that reloads the table (search, filter, sort) and waits
+     * until the old rows are replaced by the new result.
+     */
+    private void refreshAfter(Runnable action) {
+        WebElement before = driver.findElements(ANY_BODY_ROW).get(0);
+        action.run();
+        wait.until(ExpectedConditions.stalenessOf(before));
+        wait.until(ExpectedConditions.presenceOfElementLocated(ANY_BODY_ROW));
+    }
+
     private boolean nextPageAvailable() {
         List<WebElement> next = driver.findElements(NEXT_PAGE);
         return !next.isEmpty() && next.get(0).isEnabled();
@@ -180,8 +257,11 @@ public class UsersPage extends BasePage {
         waitForRows();
     }
 
+    /** Waits until the table shows either client rows or its "No users found" message. */
     private void waitForRows() {
-        wait.until(ExpectedConditions.presenceOfAllElementsLocatedBy(ROWS));
+        wait.until(ExpectedConditions.or(
+                ExpectedConditions.presenceOfElementLocated(ROWS),
+                ExpectedConditions.presenceOfElementLocated(EMPTY_MESSAGE)));
     }
 
     private List<String> cellTexts(By cell) {
