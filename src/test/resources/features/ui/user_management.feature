@@ -99,3 +99,20 @@ Feature: Admin App - User Management page
     When the admin goes to page 2 of the user table
     Then the user table should show users 11 to 20 of all clients
     And no client should appear on both page 1 and page 2
+
+  @UM-UI-11
+  Scenario: Verify the admin can only activate or deactivate client accounts
+    Then every client row should offer exactly one action, either "Activate" or "Deactivate"
+    But no client row should offer "Edit, Delete, Reset Password"
+
+  # Expected to fail until bug G53-B-14 is fixed: kamala_02 is a newly
+  # registered client, so she cannot log in to the Client App at all.
+  @UM-UI-12 @bug @G53-B-14
+  Scenario: Verify a logged-in client is logged out after being deactivated
+    Given the client "kamala_02" with password "Pass@1234" is logged in to the Client App in a second browser
+    When the admin clicks "Deactivate" for the client "kamala_02"
+    And the admin confirms the dialog
+    Then the page alert should show "User deactivated successfully."
+    When the client opens "/client/purchases" in the second browser
+    Then the second browser should be on "/client/login"
+    And the second browser should show the login message "Your account is inactive. Please contact support."

@@ -36,6 +36,17 @@ public class ClientLoginPage extends BasePage {
         visible(HEADER_LOGOUT);
     }
 
+    /**
+     * Logs in and waits for the outcome: returns "" when the Client App shows the
+     * signed-in header, or the login alert text when the login was refused.
+     */
+    public String loginAndGetError(String username, String password) {
+        loginAs(username, password);
+        wait.until(d -> isDisplayed(HEADER_LOGOUT)
+                || !d.findElements(ALERT).isEmpty() && !d.findElement(ALERT).getText().isBlank());
+        return isDisplayed(HEADER_LOGOUT) ? "" : text(ALERT);
+    }
+
     public boolean isShown() {
         return isDisplayed(TITLE) && isDisplayed(USERNAME);
     }

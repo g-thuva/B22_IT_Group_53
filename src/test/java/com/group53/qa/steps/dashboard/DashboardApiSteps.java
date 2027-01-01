@@ -1,6 +1,7 @@
 package com.group53.qa.steps.dashboard;
 
 import com.group53.qa.api.InventoryApi;
+import com.group53.qa.api.PayloadBuilder;
 import com.group53.qa.api.UsersApi;
 import com.group53.qa.context.TestContext;
 import io.cucumber.datatable.DataTable;
@@ -25,6 +26,8 @@ import java.util.Map;
 public class DashboardApiSteps {
 
     private static final String SUMMARY = "/api/admin/dashboard/summary";
+    private static final String SALES = "/api/admin/sales";
+    private static final String PURCHASES = "/api/client/purchases";
 
     private final TestContext context;
     private final UsersApi users;
@@ -33,6 +36,7 @@ public class DashboardApiSteps {
     /** What this scenario created, removed again after it (see cleanUp). */
     private final List<Long> createdPlants = new ArrayList<>();
     private final List<Long> createdCategories = new ArrayList<>();
+    private final List<Long> createdSales = new ArrayList<>();
 
     public DashboardApiSteps(TestContext context) {
         this.context = context;
@@ -70,8 +74,24 @@ public class DashboardApiSteps {
                 throw new IllegalStateException("Could not add the plant '" + name + "': HTTP "
                         + created.getStatusCode() + " " + created.asString());
             }
-            createdPlants.add(created.jsonPath().getLong("data.id"));
+            long plantId = created.jsonPath().getLong("data.id");
+            createdPlants.add(plantId);
+            context.put("plantId:" + name, plantId);
         }
+    }
+
+    /** POST /api/admin/sales: the Admin sells a plant added earlier in this scenario. */
+    @Given("the admin sells {int} of the plant {string}")
+    public void theAdminSells(int quantity, String plant) {
+        Response sold = context.api().asAdmin().body(saleBody(plant, quantity)).post(SALES);
+        createdSales.add(saleId(sold, "an admin sale of " + plant));
+    }
+
+    /** POST /api/client/purchases: a Client buys a plant added earlier in this scenario. */
+    @Given("the client {string} with password {string} buys {int} of the plant {string}")
+    public void theClientBuys(String username, String password, int quantity, String plant) {
+        Response bought = context.api().asClient(username, password).body(saleBody(plant, quantity)).post(PURCHASES);
+        createdSales.add(saleId(bought, "a purchase of " + plant + " by " + username));
     }
 
     // ---------- checks ----------
@@ -104,6 +124,10 @@ public class DashboardApiSteps {
     /** Removes the plants and categories this scenario created, even if it failed. */
     @After("@dashboard")
     public void cleanUp() {
+        // Sales first: a plant that has sales cannot be deleted.
+        for (Long id : createdSales) {
+            context.api().asAdmin().delete(SALES + "/" + id);
+        }
         for (Long id : createdPlants) {
             inventory.deletePlant(id);
         }
@@ -120,6 +144,20 @@ public class DashboardApiSteps {
         Integer value = context.getLastResponse().jsonPath().get("data." + field);
         Assert.assertNotNull(value, "The dashboard response has no field data." + field);
         return value;
+    }
+
+    private String saleBody(String plant, int quantity) {
+        long plantId = context.<Long>get("plantId:" + plant);
+        return PayloadBuilder.build("sale", Map.of("plantId", plantId, "quantity", quantity));
+    }
+
+    /** The id of a sale or purchase that was just made, or a clear error if it was refused. */
+    private long saleId(Response response, String what) {
+        if (response.getStatusCode() != 201) {
+            throw new IllegalStateException("Could not make " + what + ": HTTP "
+                    + response.getStatusCode() + " " + response.asString());
+        }
+        return response.jsonPath().getLong("data.id");
     }
 
     private long mainCategoryId(String name) {

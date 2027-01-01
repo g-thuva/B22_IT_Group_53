@@ -1,6 +1,11 @@
 package com.group53.qa.steps.usermanagement;
 
 import com.group53.qa.api.UsersApi;
+import com.group53.qa.config.ConfigReader;
+import com.group53.qa.driver.DriverFactory;
+import com.group53.qa.pages.common.ClientLoginPage;
+import io.cucumber.java.After;
+import org.openqa.selenium.WebDriver;
 import com.group53.qa.context.TestContext;
 import com.group53.qa.pages.admin.UsersPage;
 import com.group53.qa.pages.common.ConfirmDialog;
@@ -26,6 +31,8 @@ import java.util.Map;
  * Test data (usernames, labels, colours) comes from the feature file.
  */
 public class UserManagementUiSteps {
+
+    private static final String CLIENT_BROWSER = "clientBrowser";
 
     private final TestContext context;
 
@@ -254,6 +261,75 @@ public class UserManagementUiSteps {
         for (String username : pageB) {
             Assert.assertFalse(pageA.contains(username), "'" + username + "' is on both pages");
         }
+    }
+
+    // ---------- allowed actions ----------
+
+    @Then("every client row should offer exactly one action, either {string} or {string}")
+    public void everyClientRowShouldOfferExactlyOneAction(String first, String second) {
+        List<List<String>> rows = usersPage().rowControlsOnAllPages();
+        Assert.assertFalse(rows.isEmpty(), "The user table shows no clients");
+        for (List<String> controls : rows) {
+            Assert.assertEquals(controls.size(), 1, "A row offers more than one action: " + controls);
+            Assert.assertTrue(controls.get(0).equals(first) || controls.get(0).equals(second),
+                    "A row offers an unexpected action: " + controls);
+        }
+    }
+
+    @Then("no client row should offer {string}")
+    public void noClientRowShouldOffer(String actions) {
+        List<String> forbidden = split(actions);
+        for (List<String> controls : usersPage().rowControlsOnAllPages()) {
+            for (String control : controls) {
+                for (String action : forbidden) {
+                    Assert.assertFalse(control.toLowerCase().contains(action.toLowerCase()),
+                            "A row offers '" + control + "', which should not be available");
+                }
+            }
+        }
+    }
+
+    // ---------- a client in a second browser ----------
+
+    /**
+     * Opens a second, separate browser for the client, so the admin and the
+     * client are signed in at the same time (as two different people would be).
+     */
+    @Given("the client {string} with password {string} is logged in to the Client App in a second browser")
+    public void theClientIsLoggedInInASecondBrowser(String username, String password) {
+        WebDriver clientBrowser = DriverFactory.create();
+        context.put(CLIENT_BROWSER, clientBrowser);
+        String error = new ClientLoginPage(clientBrowser).openPage().loginAndGetError(username, password);
+        Assert.assertEquals(error, "", "The client '" + username + "' could not log in to the Client App");
+    }
+
+    @When("the client opens {string} in the second browser")
+    public void theClientOpensInTheSecondBrowser(String path) {
+        clientBrowser().get(ConfigReader.baseUrl() + path);
+    }
+
+    @Then("the second browser should be on {string}")
+    public void theSecondBrowserShouldBeOn(String path) {
+        ClientLoginPage page = new ClientLoginPage(clientBrowser());
+        page.waitForPath(path);
+        Assert.assertTrue(page.currentPath().startsWith(path), "Unexpected page: " + page.currentPath());
+    }
+
+    @Then("the second browser should show the login message {string}")
+    public void theSecondBrowserShouldShowTheLoginMessage(String message) {
+        Assert.assertEquals(new ClientLoginPage(clientBrowser()).alertText(), message, "Unexpected login message");
+    }
+
+    /** Closes the client's browser, if this scenario opened one. */
+    @After("@ui")
+    public void closeSecondBrowser() {
+        if (context.has(CLIENT_BROWSER)) {
+            clientBrowser().quit();
+        }
+    }
+
+    private WebDriver clientBrowser() {
+        return context.get(CLIENT_BROWSER);
     }
 
     // ---------- helpers ----------

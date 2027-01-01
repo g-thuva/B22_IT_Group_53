@@ -98,6 +98,21 @@ public class UsersPage extends BasePage {
         return acrossAllPages(() -> cellTexts(STATUS_BADGE_ANY_ROW));
     }
 
+    /** For every row on every page: the labels of all buttons and links in that row. */
+    public List<List<String>> rowControlsOnAllPages() {
+        return acrossAllPages(() -> {
+            List<List<String>> rows = new ArrayList<>();
+            for (WebElement row : driver.findElements(ROWS)) {
+                List<String> labels = new ArrayList<>();
+                for (WebElement control : row.findElements(By.cssSelector("button, a"))) {
+                    labels.add(control.getText().trim());
+                }
+                rows.add(labels);
+            }
+            return rows;
+        });
+    }
+
     public int rowCount() {
         return driver.findElements(ROWS).size();
     }
