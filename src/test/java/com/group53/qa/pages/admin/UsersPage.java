@@ -31,7 +31,7 @@ public class UsersPage extends BasePage {
     private static final By STATUS_BADGE_ANY_ROW = By.cssSelector("#users-body td.user-status span.badge");
     private static final By ACTION_BUTTON = By.cssSelector("td.text-end button");
     private static final By NEXT_PAGE = By.cssSelector("[data-testid='pagination'] button[aria-label='Next page']");
-    private static final By FIRST_PAGE = By.cssSelector("[data-testid='pagination'] button[aria-label='Page 1']");
+    private static final By PREVIOUS_PAGE = By.cssSelector("[data-testid='pagination'] button[aria-label='Previous page']");
     private static final By REGISTERED_HEADER = By.cssSelector("th[data-sort='registeredDate']");
     private static final By ANY_BODY_ROW = By.cssSelector("#users-body tr");
     private static final By EMPTY_MESSAGE = testId("users-empty");
@@ -204,28 +204,54 @@ public class UsersPage extends BasePage {
      */
     private WebElement rowOf(String username) {
         waitForRows();
+        // Fast path: the row is usually on the page already shown.
+        WebElement row = findRowOnThisPage(username);
+        if (row != null) {
+            return row;
+        }
+        // Otherwise search every page from the first one, in order.
+        goToFirstPage();
         while (true) {
-            for (WebElement row : driver.findElements(ROWS)) {
-                if (row.findElement(USERNAME_CELL).getText().trim().equals(username)) {
-                    return row;
-                }
+            row = findRowOnThisPage(username);
+            if (row != null) {
+                return row;
             }
             if (!nextPageAvailable()) {
-                throw new IllegalStateException("No row for '" + username + "' in the user table");
+                throw new IllegalStateException("No row for '" + username + "' on any page of the user table");
             }
             goToNextPage();
         }
     }
 
+    private WebElement findRowOnThisPage(String username) {
+        for (WebElement row : driver.findElements(ROWS)) {
+            if (row.findElement(USERNAME_CELL).getText().trim().equals(username)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** Clicks Previous until page 1 is shown (does nothing when there is only one page). */
+    private void goToFirstPage() {
+        while (true) {
+            List<WebElement> previous = driver.findElements(PREVIOUS_PAGE);
+            if (previous.isEmpty() || !previous.get(0).isEnabled()) {
+                return;
+            }
+            changePage(PREVIOUS_PAGE);
+        }
+    }
+
     private <T> List<T> acrossAllPages(java.util.function.Supplier<List<T>> read) {
+        waitForRows();
+        goToFirstPage();
         List<T> all = new ArrayList<>(read.get());
         while (nextPageAvailable()) {
             goToNextPage();
             all.addAll(read.get());
         }
-        if (isDisplayed(FIRST_PAGE)) {
-            changePage(FIRST_PAGE);
-        }
+        goToFirstPage();
         return all;
     }
 
