@@ -2,6 +2,7 @@ package com.group53.qa.pages;
 
 import com.group53.qa.config.ConfigReader;
 import org.openqa.selenium.By;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -62,8 +63,10 @@ public abstract class BasePage {
 
     /** Waits until an element's text is not empty and returns it (for alerts filled in by JavaScript). */
     protected String waitForText(By locator) {
-        wait.until(d -> !d.findElement(locator).getText().isBlank());
-        return text(locator);
+        return wait.ignoring(StaleElementReferenceException.class).until(d -> {
+            String value = d.findElement(locator).getText().trim();
+            return value.isEmpty() ? null : value;
+        });
     }
 
     public void waitForPath(String path) {

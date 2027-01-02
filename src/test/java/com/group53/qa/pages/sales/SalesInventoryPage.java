@@ -20,9 +20,10 @@ public class SalesInventoryPage extends BasePage {
 
     public String quantityOf(long plantId, String name) {
         open("/admin/plants");
-        visible(By.cssSelector("#plants-table tbody tr[data-id]"));
+        var initialRow = visible(By.cssSelector("#plants-table tbody tr[data-id]"));
         type(testId("plant-search"), name);
         click(testId("plant-search-button"));
+        wait.until(ExpectedConditions.stalenessOf(initialRow));
         return text(By.cssSelector("#plants-table tr[data-id='" + plantId + "'] .quantity-value"));
     }
 }
