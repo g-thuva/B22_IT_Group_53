@@ -58,7 +58,7 @@ tables and the default accounts (admin / Admin@123, user / User@123).
 ### 3. Run the tests (window 2)
 
 ```
-mvnw.cmd test -Dcucumber.filter.tags="@smoke"
+.\mvnw.cmd test "-Dcucumber.filter.tags=@smoke"
 ```
 
 should end with `2 Scenarios (2 passed)`. See the table below for other runs.
@@ -77,15 +77,19 @@ should end with `2 Scenarios (2 passed)`. See the table below for other runs.
 
 ## Run
 
-| What | Command (Windows) |
+Run these from the repo folder (not `app`). In PowerShell, keep the `.\` in
+front of `mvnw.cmd` and the quotes around each whole `-D...` option; written
+like this, the same commands also work in Command Prompt.
+
+| What | Command (Windows: PowerShell or Command Prompt) |
 |---|---|
-| Everything | `mvnw.cmd test` |
-| Smoke check of the setup | `mvnw.cmd test -Dcucumber.filter.tags="@smoke"` |
-| One member's test cases | `mvnw.cmd test -Dcucumber.filter.tags="@225007N"` |
-| Only API / only UI | `mvnw.cmd test -Dcucumber.filter.tags="@api"` |
-| One test case | `mvnw.cmd test -Dcucumber.filter.tags="@UM-API-01"` |
-| Firefox instead of Chrome | `mvnw.cmd test -Dbrowser=firefox` |
-| Without opening a window | `mvnw.cmd test -Dheadless=true` |
+| Everything | `.\mvnw.cmd test` |
+| Smoke check of the setup | `.\mvnw.cmd test "-Dcucumber.filter.tags=@smoke"` |
+| One member's test cases | `.\mvnw.cmd test "-Dcucumber.filter.tags=@225007N"` |
+| Only API / only UI | `.\mvnw.cmd test "-Dcucumber.filter.tags=@api"` |
+| One test case | `.\mvnw.cmd test "-Dcucumber.filter.tags=@UM-API-01"` |
+| Firefox instead of Chrome | `.\mvnw.cmd test "-Dbrowser=firefox"` |
+| Without opening a window | `.\mvnw.cmd test "-Dheadless=true"` |
 
 The report is written to `target/cucumber-report.html`. A failed UI scenario
 has a screenshot attached. A failing scenario is expected when it hits a
